@@ -15,6 +15,7 @@ must not take the entire panel down with it.
 
 from __future__ import annotations
 
+import math
 import re
 import types
 from collections.abc import Callable
@@ -22,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from magicgui.types import Undefined
-from magicgui.widgets import LineEdit, Widget, create_widget
+from magicgui.widgets import FileEdit, LineEdit, Widget, create_widget
 from opspec.op import OpSpec, ParamSpec
 
 
@@ -100,6 +101,11 @@ class Inputs:
     def _value_of(self, widget: Widget) -> Any:
         number = self.optional_numbers.get(widget.name)
         if number is None:
+            # An empty FileEdit reads as Path("."), the current directory --
+            # a real path, so an op's "no model_dir given" check never fired.
+            if isinstance(widget, FileEdit) and not widget.line_edit.value.strip():
+                param = self.params[widget.name]
+                return "" if param.required else param.default
             return widget.value
         value = self._parsed(widget, number)
         return None if value is _BAD else value
@@ -118,6 +124,29 @@ class Inputs:
 #: What an optional number's text parses to when it is not a number.
 _BAD = object()
 
+#: Widget types an op may ask for on a number. Asked for on an optional one,
+#: the text box is drawn anyway: a slider cannot be empty any more than a
+#: spin box can, and segment_nuclei's prob_thresh slider passed 0.
+_NUMBER_WIDGETS = {
+    None,
+    "SpinBox",
+    "FloatSpinBox",
+    "Slider",
+    "FloatSlider",
+    "LogSlider",
+}
+
+
+def _step_for(default: Any) -> float | None:
+    """A spin-box step fine enough to show *default*, if 2 decimals are not.
+
+    magicgui's float spin box has 2 decimals and widens them only to fit its
+    step, so a learning rate of 1e-5 was shown, and passed, as 0.0.
+    """
+    if not isinstance(default, float) or default == 0 or round(default, 2) == default:
+        return None
+    return 10.0 ** math.floor(math.log10(abs(default)))
+
 
 def _optional_number(param: ParamSpec) -> type | None:
     """int or float, for a parameter typed ``int | None`` or ``float | None``
@@ -129,6 +158,8 @@ def _optional_number(param: ParamSpec) -> type | None:
     dt=0 quietly do nothing.
     """
     if param.required or param.default is not None:
+        return None
+    if param.ui.get("widget_type") not in _NUMBER_WIDGETS:
         return None
     if not isinstance(param.type, types.UnionType):
         return None
@@ -160,7 +191,7 @@ def build_inputs(
         if "tooltip" not in options and param.name in docs:
             options["tooltip"] = docs[param.name]
 
-        number = _optional_number(param) if widget_type is None else None
+        number = _optional_number(param)
         if number is not None:
             widget = LineEdit(
                 value="",
@@ -174,6 +205,11 @@ def build_inputs(
             inputs.params[param.name] = param
             inputs.optional_numbers[param.name] = number
             continue
+
+        if widget_type in (None, "FloatSpinBox") and "step" not in options:
+            step = _step_for(param.default)
+            if step is not None:
+                options["step"] = step
 
         try:
             widget = create_widget(
