@@ -155,6 +155,10 @@ class Stage(Container):
         """The chosen op's settings, as the widgets have them."""
         return self._inputs.values() if self._inputs else {}
 
+    def invalid(self) -> list[str]:
+        """What is filled in wrongly in this stage; see Inputs.invalid."""
+        return self._inputs.invalid() if self._inputs else []
+
     def contribution(self) -> dict[str, Any]:
         """This stage's slice of the workflow call."""
         args: dict[str, Any] = {self._param.name: self.op}

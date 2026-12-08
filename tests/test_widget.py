@@ -203,3 +203,58 @@ def test_canonical_boxes_pass_through_unconverted(qtbot):
     )
     canonical = np.array([[20, 10, 40, 30]], dtype=np.float32)
     assert value_for(boxes_param, canonical) is canonical
+
+
+def _knobs(
+    image: np.ndarray,
+    sigma: float | None = None,
+    n_iter: int | None = None,
+    scale: float = 1.0,
+) -> np.ndarray:
+    return image
+
+
+def test_an_optional_number_left_empty_is_passed_as_none(qtbot):
+    # Regression: magicgui renders `float | None = None` as a spin box,
+    # which cannot hold None and so held 0. microsam2 then got sigma=0 and
+    # failed; n_iter=0 or dt=0 would quietly have done nothing instead.
+    inputs = build_inputs(OpSpec.from_op(op(env="minimal")(_knobs)), annotation_for)
+    args = inputs.values()
+
+    assert args["sigma"] is None
+    assert args["n_iter"] is None
+    assert args["scale"] == 1.0  # a plain number keeps its number box
+    assert inputs.invalid() == []
+
+
+def test_an_optional_number_takes_what_is_typed(qtbot):
+    inputs = build_inputs(OpSpec.from_op(op(env="minimal")(_knobs)), annotation_for)
+    widgets = {w.name: w for w in inputs.widgets}
+    widgets["sigma"].value = " 1.5 "
+    widgets["n_iter"].value = "3"
+
+    args = inputs.values()
+    assert args["sigma"] == 1.5
+    assert args["n_iter"] == 3 and isinstance(args["n_iter"], int)
+
+
+def test_an_optional_number_that_is_not_one_is_reported_not_passed(qtbot):
+    inputs = build_inputs(OpSpec.from_op(op(env="minimal")(_knobs)), annotation_for)
+    widgets = {w.name: w for w in inputs.widgets}
+    widgets["sigma"].value = "1e"  # halfway through typing 1e-3
+    widgets["n_iter"].value = "2.5"
+
+    # values() is read while planning, mid-typing too, so it must not raise.
+    assert inputs.values()["sigma"] is None
+    problems = inputs.invalid()
+    assert len(problems) == 2
+    assert "sigma" in problems[0] and "'1e'" in problems[0]
+    assert "whole number" in problems[1]
+
+
+def test_microsam2_tuning_knobs_default_to_none(qtbot):
+    from skop.ops.segment.microsam2 import microsam2
+
+    args = build_inputs(OpSpec.from_op(microsam2), annotation_for).values()
+    for knob in ("foreground_threshold", "sigma", "n_iter", "dt", "max_object_size"):
+        assert args[knob] is None, knob

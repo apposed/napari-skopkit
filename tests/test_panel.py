@@ -219,6 +219,19 @@ def test_clicking_the_op_picker_lists_every_op_and_escape_keeps_the_choice(
     assert panel._picker.value == chosen
 
 
+def test_a_bad_entry_is_reported_and_nothing_runs(panel):
+    panel._viewer.add_image(np.zeros((16, 16), dtype=np.uint8))
+    _choose(panel, "microsam2")
+    sigma = next(w for w in panel._inputs.widgets if w.name == "sigma")
+    sigma.value = "abc"
+
+    with errors_raised() as errors:
+        panel._start()
+    assert panel._run is None
+    assert panel._button.enabled
+    assert len(errors) == 1 and "sigma" in str(errors[0].message)
+
+
 def test_running_an_op_adds_its_output_as_the_right_layer_type(panel, qtbot):
     viewer = panel._viewer
     viewer.add_image(np.zeros((8, 8), dtype=np.uint16), name="blank")

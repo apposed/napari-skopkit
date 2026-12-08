@@ -686,6 +686,12 @@ class OpsPanel(Container):
             return
 
         spec = self.spec
+        # Checked first, while a bad entry can still leave the panel as it was.
+        problems = self._inputs.invalid()
+        if problems:
+            show_error("; ".join(problems))
+            return
+        args = self._inputs.values()
         self._results.clear()
         self._results.visible = False
         self._button.enabled = False
@@ -701,7 +707,6 @@ class OpsPanel(Container):
             else f"Preparing environment: {spec.env}"
         )
 
-        args = self._inputs.values()
         # The first input that is a layer; outputs are drawn where it is.
         self._source_layer = next(
             (

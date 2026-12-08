@@ -16,12 +16,13 @@ must not take the entire panel down with it.
 from __future__ import annotations
 
 import re
+import types
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from magicgui.types import Undefined
-from magicgui.widgets import Widget, create_widget
+from magicgui.widgets import LineEdit, Widget, create_widget
 from opspec.op import OpSpec, ParamSpec
 
 
@@ -47,6 +48,9 @@ class Inputs:
     #: How to turn a widget's value into what the op wants. Supplied by the
     #: front end, because the layout a widget holds is the front end's.
     convert: Callable[[ParamSpec, Any], Any] = _unconverted
+    #: Parameters typed ``int | None`` or ``float | None`` and defaulting to
+    #: None, and which of the two: their widget is text, empty for None.
+    optional_numbers: dict[str, type] = field(default_factory=dict)
     #: Value sources that are not a single widget holding a single parameter
     #: -- the chooser groups a workflow gets. Each supplies a slice of the
     #: call through ``contribution()`` and reports its own ``runnable``.
@@ -65,13 +69,71 @@ class Inputs:
         # A widget with no ParamSpec is one of the composite widgets above,
         # laid out here but reporting its value through `extra`.
         args = {
-            w.name: self.convert(self.params[w.name], w.value)
+            w.name: self.convert(self.params[w.name], self._value_of(w))
             for w in self.widgets
             if w.name in self.params
         }
         for group in self.extra:
             args.update(group.contribution())
         return args
+
+    def invalid(self) -> list[str]:
+        """What is filled in wrongly, one line each; empty if nothing is.
+
+        Checked before a run rather than raised by values(), which is also
+        read on every change while planning -- including halfway through
+        typing "1e-3".
+        """
+        problems = []
+        for widget in self.widgets:
+            number = self.optional_numbers.get(widget.name)
+            if number is not None and self._parsed(widget, number) is _BAD:
+                kind = "a whole number" if number is int else "a number"
+                problems.append(
+                    f"{widget.label}: {widget.value.strip()!r} is not {kind}; "
+                    "leave it empty for the default"
+                )
+        for group in self.extra:
+            problems += group.invalid()
+        return problems
+
+    def _value_of(self, widget: Widget) -> Any:
+        number = self.optional_numbers.get(widget.name)
+        if number is None:
+            return widget.value
+        value = self._parsed(widget, number)
+        return None if value is _BAD else value
+
+    @staticmethod
+    def _parsed(widget: Widget, number: type) -> Any:
+        text = widget.value.strip()
+        if not text:
+            return None
+        try:
+            return number(text)
+        except ValueError:
+            return _BAD
+
+
+#: What an optional number's text parses to when it is not a number.
+_BAD = object()
+
+
+def _optional_number(param: ParamSpec) -> type | None:
+    """int or float, for a parameter typed ``int | None`` or ``float | None``
+    that defaults to None; otherwise None.
+
+    None there means "let the library decide", and no number widget can say
+    that: magicgui's spin boxes hold 0 instead, which the op then receives as
+    a real setting -- micro_sam's sigma=0 fails outright, and n_iter=0 or
+    dt=0 quietly do nothing.
+    """
+    if param.required or param.default is not None:
+        return None
+    if not isinstance(param.type, types.UnionType):
+        return None
+    rest = [t for t in param.type.__args__ if t is not type(None)]
+    return rest[0] if len(rest) == 1 and rest[0] in (int, float) else None
 
 
 def build_inputs(
@@ -97,6 +159,21 @@ def build_inputs(
         widget_type = options.pop("widget_type", None)
         if "tooltip" not in options and param.name in docs:
             options["tooltip"] = docs[param.name]
+
+        number = _optional_number(param) if widget_type is None else None
+        if number is not None:
+            widget = LineEdit(
+                value="",
+                name=param.name,
+                label=param.name.replace("_", " "),
+                tooltip=options.get("tooltip"),
+            )
+            if hasattr(widget.native, "setPlaceholderText"):
+                widget.native.setPlaceholderText("default")
+            inputs.widgets.append(widget)
+            inputs.params[param.name] = param
+            inputs.optional_numbers[param.name] = number
+            continue
 
         try:
             widget = create_widget(
