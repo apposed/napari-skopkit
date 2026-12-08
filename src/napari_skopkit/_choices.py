@@ -25,6 +25,7 @@ from magicgui.widgets import ComboBox, Container, Label
 from opspec.op import OpSpec, ParamSpec
 from qtpy.QtWidgets import QSizePolicy
 
+from ._combos import compact
 from ._widget import Inputs, build_inputs, param_docs
 
 
@@ -175,6 +176,10 @@ class Stage(Container):
                 widget.value = self._defaults[widget.name]
         self._box.clear()
         self._box.extend(self._inputs.widgets)
+        # NB: the panel's own pass runs before this rebuild, not after -- the
+        # container's change signal was connected first -- so these new
+        # widgets need their own.
+        compact(self)
 
         self._combo.tooltip = _stage_tooltip(self._doc, sub)
 

@@ -124,6 +124,101 @@ def test_a_layer_added_later_shows_up_in_the_combo(panel):
     assert len(image.choices) == 1
 
 
+LONG_NAME = (
+    "2023-03-28T14-12-32_Alessio_Pilot_Run_3.0_ACM-12_ACM-15_ACO-10_ACO-14_"
+    "Run-718_FOV1-MassCorrected_ACM-12_Crop250um2dsDNA"
+)
+
+
+def _width_with_a_layer_named(name, make_napari_viewer, qtbot) -> int:
+    """The panel's minimum width, with one layer open, called *name*."""
+    # NB: the viewer has to be shown -- hidden, the combos never are, and
+    # their size hints never take the long name into account.
+    viewer = make_napari_viewer(show=True)
+    panel = OpsPanel(viewer)
+    viewer.window.add_dock_widget(panel)
+    try:
+        viewer.add_image(np.zeros((16, 16), dtype=np.uint8), name=name)
+        # Rebuilt with the layer already open: that is when Qt sized the
+        # combo to it.
+        _choose(panel, "dilation")
+        _choose(panel, "otsu")
+        qtbot.wait(50)
+        return panel.native.minimumSizeHint().width()
+    finally:
+        panel._runner.close()
+
+
+def test_a_long_layer_name_does_not_widen_the_panel(make_napari_viewer, qtbot):
+    # Regression: Qt sizes a combo box to its longest entry when it is first
+    # shown, so a microscope filename open while an op's inputs were built
+    # held the dock open across half of napari (324px became 971px).
+    # Measured against the same panel with a short name, since what else the
+    # panel shows -- plan rows, notes -- legitimately changes its width.
+    short = _width_with_a_layer_named("short", make_napari_viewer, qtbot)
+    long = _width_with_a_layer_named(LONG_NAME, make_napari_viewer, qtbot)
+    assert long <= short
+
+
+@pytest.fixture
+def search(make_napari_viewer, qtbot):
+    """A shown panel's op picker, and its search popup."""
+    viewer = make_napari_viewer(show=True)
+    panel = OpsPanel(viewer)
+    viewer.window.add_dock_widget(panel)
+    yield panel, panel._picker.native._skopkit_search
+    panel._runner.close()
+
+
+def _offered(popup):
+    return [popup._list.item(row).text() for row in range(popup._list.count())]
+
+
+def test_typing_on_the_op_picker_searches_every_word_anywhere(search, qtbot):
+    from qtpy.QtCore import Qt
+
+    panel, popup = search
+    combo = panel._picker.native
+    assert not combo.isEditable(), "typing must never land in the picker"
+
+    # Typing on the picker opens the search with that first key in it.
+    combo.setFocus()
+    qtbot.waitUntil(combo.hasFocus)
+    qtbot.keyClicks(combo, "S")
+    qtbot.waitUntil(popup.isVisible)
+    qtbot.keyClicks(popup._line, "TAR fluo")
+
+    # Every word, anywhere, any case: labels lead with the collection.
+    assert _offered(popup) == [
+        label for label in sorted(panel._by_label) if "stardist2d_fluo" in label
+    ]
+    qtbot.keyClick(popup._line, Qt.Key.Key_Return)
+    assert not popup.isVisible()
+    assert panel.spec.function == "stardist2d_fluo"
+    assert "prob_thresh" in {w.name for w in panel._inputs.widgets}
+
+
+def test_clicking_the_op_picker_lists_every_op_and_escape_keeps_the_choice(
+    search, qtbot
+):
+    from qtpy.QtCore import Qt
+
+    panel, popup = search
+    chosen = panel._picker.value
+    qtbot.mouseClick(panel._picker.native, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(popup.isVisible)
+    assert len(_offered(popup)) == len(panel._by_label)
+
+    qtbot.keyClicks(popup._line, "no such op")
+    assert _offered(popup) == []
+    qtbot.keyClick(popup._line, Qt.Key.Key_Return)  # nothing to pick
+    assert panel._picker.value == chosen
+    qtbot.mouseClick(panel._picker.native, Qt.MouseButton.LeftButton)
+    qtbot.keyClick(popup._line, Qt.Key.Key_Escape)
+    assert not popup.isVisible()
+    assert panel._picker.value == chosen
+
+
 def test_running_an_op_adds_its_output_as_the_right_layer_type(panel, qtbot):
     viewer = panel._viewer
     viewer.add_image(np.zeros((8, 8), dtype=np.uint16), name="blank")

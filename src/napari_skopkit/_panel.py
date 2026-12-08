@@ -45,6 +45,7 @@ from superqt.utils import ensure_main_thread
 
 from ._axes import METADATA_KEY, layer_for
 from ._choices import is_workflow_plumbing, stages_for
+from ._combos import compact, make_searchable
 from ._plans import Adaptations
 from ._roles import (
     DEFAULT_MASK_VIEW,
@@ -314,8 +315,9 @@ class OpsPanel(Container):
             name="op",
             label="op",
             choices=sorted(self._by_label),
-            tooltip="Which op to run.",
+            tooltip="Which op to run. Click or start typing to search.",
         )
+        make_searchable(self._picker)
         self._doc = Label(value="")
         self._inputs_box = Container(labels=True)
         # Workflow stages live in their own container, with labels off. A
@@ -567,6 +569,8 @@ class OpsPanel(Container):
             and not self._adapt.problems
             and not self._tile_problem
         )
+        # Last, because the lines above may have rebuilt the plan rows' combos.
+        compact(self)
 
     def _moved(self) -> None:
         """Re-plan when the viewer's sliders move, if that changes anything.
