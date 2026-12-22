@@ -2158,7 +2158,7 @@ wheels = [
 
 [[package]]
 name = "napari-skopkit"
-version = "0.1.0.dev0"
+version = "0.1.0.dev1"
 source = { editable = "." }
 dependencies = [
     { name = "magicgui" },
@@ -2372,7 +2372,7 @@ dev = [{ name = "pytest" }]
 
 [[package]]
 name = "oprunner"
-version = "0.1.0.dev0"
+version = "0.1.0.dev5"
 source = { editable = "../scikit-ops/oprunner" }
 dependencies = [
     { name = "appose" },
@@ -2394,7 +2394,7 @@ dev = [{ name = "pytest" }]
 
 [[package]]
 name = "opspec"
-version = "0.1.0.dev0"
+version = "0.1.0.dev1"
 source = { editable = "../scikit-ops/opspec" }
 
 [package.metadata]
@@ -3678,7 +3678,7 @@ data = [
 
 [[package]]
 name = "scikit-ops"
-version = "0.1.0.dev2"
+version = "0.1.0.dev12"
 source = { editable = "../scikit-ops" }
 dependencies = [
     { name = "numpy" },

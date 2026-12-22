@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "napari-skopkit"
-version = "0.1.0.dev0"
+version = "0.1.0.dev1"
 description = "Run scikit-ops ops from napari."
 license = "BSD-2-Clause"
 authors = [{name = "scikit-ops developers"}]
@@ -26,11 +26,11 @@ classifiers = [
 
 requires-python = ">=3.12"
 dependencies = [
-    "scikit-ops>=0.1.0.dev2",
+    "scikit-ops>=0.1.0.dev12",
     # Helpers for boxes and masks, from scikit-ops' repo.
     "ophelper>=0.1.0.dev0",
     # The runner, from scikit-ops' repo.
-    "oprunner>=0.1.0.dev0",
+    "oprunner>=0.1.0.dev5",
     "napari>=0.5",
     "magicgui>=0.8",
     "numpy",
