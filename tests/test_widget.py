@@ -56,6 +56,7 @@ def test_builds_a_widget_per_input(qtbot):
         "normalize",
         "pmin",
         "pmax",
+        "tiles",
     ]
     # The UI hints carried on the op's annotations reach the widget.
     prob = next(w for w in inputs.widgets if w.name == "prob_thresh")
